@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound setup check</title>
+<style>
+  :root { --ok:#1f9d55; --bad:#d64545; --warn:#c98a00; --bg:#111418; --card:#1c2128; --fg:#eef1f4; --mute:#9aa4af; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:18px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--fg); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:14px 20px; background:#0b0d10; }
+  header h1 { font-size:22px; margin:0; }
+  header .board { color:var(--mute); font-size:15px; }
+  main { max-width:860px; margin:0 auto; padding:20px; }
+  .card { background:var(--card); border-radius:12px; padding:20px; margin-bottom:16px; }
+  button { font:inherit; font-weight:600; border:0; border-radius:10px; padding:16px 26px; cursor:pointer; margin:6px 8px 6px 0; }
+  .go { background:#2563eb; color:#fff; font-size:22px; }
+  .yes { background:var(--ok); color:#fff; } .no { background:var(--bad); color:#fff; }
+  .plain { background:#2d3540; color:var(--fg); }
+  .danger { background:#3a1d1d; color:#ffb4b4; }
+  .prompt-text { font-size:28px; font-weight:600; margin:6px 0 14px; }
+  .meter { height:22px; background:#2d3540; border-radius:6px; overflow:hidden; }
+  .meter > div { height:100%; background:var(--ok); transition:width .1s; }
+  .banner { border-radius:12px; padding:26px; font-size:30px; font-weight:700; text-align:center; margin-bottom:16px; }
+  .green { background:var(--ok); } .red { background:var(--bad); } .amber { background:var(--warn); }
+  ul { padding-left:22px; margin:8px 0; } li { margin:6px 0; }
+  table { width:100%; border-collapse:collapse; } td { padding:8px 6px; border-top:1px solid #2d3540; vertical-align:top; }
+  .s-ok { color:#5fd38d; } .s-fault { color:#ff7b7b; } .s-warn, .s-skip { color:#f3c04f; }
+  .mute { color:var(--mute); font-size:15px; }
+  .footer-buttons { display:flex; flex-wrap:wrap; }
+</style>
+</head>
+<body>
+<header><h1>Sound setup check</h1><div class="board" id="board"></div></header>
+<main>
+  <div id="view"></div>
+  <div class="card footer-buttons">
+    <button class="plain" id="undo" onclick="undo()">Undo: put the board back</button>
+    <button class="danger" onclick="panic()">STOP and reload Sunday scene</button>
+  </div>
+  <details class="card"><summary class="mute">Details (for Paul)</summary><div id="log" class="mute"></div></details>
+</main>
+<script>
+let st = null;
+async function api(path, body) {
+  const r = await fetch(path, {method: body === undefined ? "GET" : "POST",
+    headers: {"Content-Type": "application/json"}, body: body === undefined ? undefined : JSON.stringify(body)});
+  return r.json();
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+async function start() { await api("/api/start", {}); tick(); }
+async function answer(id, value) { await api("/api/answer", {id, value}); tick(); }
+async function undo() {
+  if (!confirm("Put every setting the check touched back to how it was before the check?")) return;
+  const r = await api("/api/undo", {}); alert(r.ok ? "Done. The board is back to how it was." : ("Undo problem: " + (r.error || JSON.stringify(r.failed))));
+  tick();
+}
+async function panic() { const r = await api("/api/panic", {}); alert(r.message || r.error); tick(); }
+
+function resultsTable(results) {
+  if (!results.length) return "";
+  return "<table>" + results.map(r => `<tr><td class="s-${r.status}">${{ok:"✔",fault:"✖",warn:"!",skip:"–"}[r.status] || ""}</td>
+    <td>${esc(r.label)}</td><td>${esc(r.detail)}</td></tr>`).join("") + "</table>";
+}
+
+function render() {
+  const v = document.getElementById("view");
+  const b = st.board || {};
+  document.getElementById("board").textContent = b.name ? `${b.model || "X32"} "${b.name}" · firmware ${b.firmware || "?"}` : "";
+  document.getElementById("undo").disabled = !st.undo_available;
+  document.getElementById("log").innerHTML = (st.messages || []).map(esc).join("<br>") + (st.report ? "<br>Report: " + esc(st.report) : "");
+  if (st.status === "idle") {
+    setView(v, `<div class="card"><p>This checks every microphone and input before the service.
+      It mutes the speakers and the stream while it runs, and asks you to do a few things.</p>
+      <button class="go" onclick="start()">Start setup check</button></div>`);
+    return;
+  }
+  if (st.prompt) {
+    const p = st.prompt;
+    let html = `<div class="card"><div class="mute">${esc(st.step)}</div><div class="prompt-text">${esc(p.text)}</div>`;
+    if (p.kind === "signal") {
+      html += `<div class="meter"><div id="meterbar" style="width:0%"></div></div>
+        <p class="mute">Listening <span id="secs"></span></p>`;
+    }
+    html += p.options.map(o => `<button class="${o === "Yes" ? "yes" : o === "No" ? "no" : "plain"}"
+       onclick='answer(${p.id}, ${JSON.stringify(o)})'>${esc(o)}</button>`).join("");
+    setView(v, html + `</div><div class="card">${resultsTable(st.results)}</div>`);
+    const bar = document.getElementById("meterbar"), secs = document.getElementById("secs");
+    if (bar) bar.style.width = Math.max(0, Math.min(100, ((p.level_db ?? -90) + 60) / 60 * 100)) + "%";
+    if (secs && p.seconds_left !== undefined) secs.textContent = `· ${p.seconds_left} s left`;
+    return;
+  }
+  if (st.status === "running") {
+    setView(v, `<div class="card"><div class="prompt-text">${esc(st.step || "Working...")}</div></div>
+      <div class="card">${resultsTable(st.results)}</div>`);
+    return;
+  }
+  const faults = st.faults || [], warns = st.warnings || [];
+  let banner;
+  if (st.status === "aborted" || st.status === "stopped") banner = `<div class="banner amber">Check stopped</div>`;
+  else if (st.status === "undone") banner = `<div class="banner amber">Board put back to how it was</div>`;
+  else if (faults.length) banner = `<div class="banner red">Not ready: ${faults.length} problem${faults.length > 1 ? "s" : ""} to fix</div>`;
+  else banner = `<div class="banner green">Ready for soundcheck</div>`;
+  setView(v, banner +
+    (faults.length ? `<div class="card"><b>Fix these</b><ul>${faults.map(f => `<li>${esc(f)}</li>`).join("")}</ul></div>` : "") +
+    (warns.length ? `<div class="card"><b>Worth a look</b><ul>${warns.map(f => `<li>${esc(f)}</li>`).join("")}</ul></div>` : "") +
+    `<div class="card">${resultsTable(st.results)}</div>
+     <div class="card"><button class="go" onclick="start()">Run the check again</button></div>`);
+}
+// Only replace the page when something changed, so taps on buttons aren't lost.
+function setView(el, html) { if (el._html !== html) { el.innerHTML = html; el._html = html; } }
+async function tick() { try { st = await api("/api/state"); render(); } catch (e) {} }
+setInterval(tick, 400); tick();
+</script>
+</body>
+</html>
