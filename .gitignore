@@ -5,3 +5,6 @@ known_good.json
 snapshots/
 reports/
 logs/
+history/
+demo-data/
+mic_calibration.json

@@ -21,6 +21,9 @@ XREMOTE_EVERY = 8.0     # board forgets us after 10 s; renew a bit early
 METERS_EVERY = 8.0      # meter subscriptions also last 10 s
 METERS_0 = "/meters/0"  # 32 ch, 8 aux in, 8 fx returns, 16 buses, 6 matrices
 METER_INDEX_AUX = 32
+# Rest of the /meters/0 layout (unverified on the real board, see README):
+METER_INDEX_BUS = 48    # bus 1-16 at 48..63
+METER_INDEX_MTX = 64    # matrix 1-6 at 64..69
 
 # Addresses that would write to the board's storage. Never sent.
 _FORBIDDEN_PREFIXES = ("/save", "/delete", "/copy", "/rename", "/-action/savescene",
@@ -127,6 +130,12 @@ class X32:
         """Linear level for channel 1-32 or aux in 33-40 from /meters/0."""
         m = self.meters()
         idx = ch - 1
+        return m[idx] if idx < len(m) else None
+
+    def output_level(self, kind: str, number: int) -> Optional[float]:
+        """Linear meter level of mix bus 1-16 ("bus") or matrix 1-6 ("mtx") from /meters/0."""
+        m = self.meters()
+        idx = (METER_INDEX_BUS if kind == "bus" else METER_INDEX_MTX) + number - 1
         return m[idx] if idx < len(m) else None
 
     # -- background ----------------------------------------------------------

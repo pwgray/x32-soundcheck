@@ -34,3 +34,18 @@ def headamp_gain_to_db(g: float) -> float:
 
 def db_to_headamp_gain(db: float) -> float:
     return max(0.0, min(1.0, (db + 12.0) / 72.0))
+
+
+def db_to_fader(db: float) -> float:
+    """Inverse of fader_to_db: dB (-inf..+10) to X32 fader float (0..1)."""
+    if db >= 10.0:
+        return 1.0
+    if db >= -10.0:
+        return (db + 30.0) / 40.0
+    if db >= -30.0:
+        return (db + 50.0) / 80.0
+    if db >= -60.0:
+        return (db + 70.0) / 160.0
+    if db > -90.0:
+        return (db + 90.0) / 480.0
+    return 0.0
