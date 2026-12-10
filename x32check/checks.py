@@ -29,6 +29,8 @@ class Aborted(Exception):
 
 
 class SetupCheck:
+    REPORT_NAME = "check"
+
     def __init__(self, mx: X32, cfg: Config, data_dir: str | Path = ".", board_info: Optional[dict] = None):
         self.mx = mx
         self.cfg = cfg
@@ -356,7 +358,7 @@ class SetupCheck:
         try:
             folder = self.data / "reports"
             folder.mkdir(parents=True, exist_ok=True)
-            path = folder / (time.strftime("%Y-%m-%d_%H%M%S") + "_check.json")
+            path = folder / (time.strftime("%Y-%m-%d_%H%M%S") + f"_{self.REPORT_NAME}.json")
             st = self.snapshot_state()
             st["writes"] = [list(w) for w in self.mx.write_log]
             path.write_text(json.dumps(st, indent=2, default=str), encoding="utf-8")

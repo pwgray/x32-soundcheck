@@ -81,13 +81,17 @@ class Snapshot:
         return cls(**json.loads(Path(path).read_text(encoding="utf-8")))
 
 
-def take(mx: X32, cfg: Config, board_info: Optional[dict] = None) -> Snapshot:
+def take(mx: X32, cfg: Config, board_info: Optional[dict] = None,
+         extra: Optional[List[str]] = None) -> Snapshot:
+    """Read every setting a job may touch. `extra` adds more addresses (Phase 2
+    uses it for the test channel and its sends)."""
     snap = Snapshot(taken_at=time.strftime("%Y-%m-%d %H:%M:%S"), board=dict(board_info or {}))
     snap.board.pop("raw", None)
     for inp in cfg.inputs:
         snap.inputs[str(inp.ch)] = input_paths(mx, inp)
     snap.outputs = output_paths(cfg)
     addresses = [a for d in snap.inputs.values() for a in d.values()] + list(snap.outputs.values())
+    addresses += [a for a in (extra or []) if a not in addresses]
     for addr in addresses:
         try:
             snap.values[addr] = mx.get(addr)

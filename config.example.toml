@@ -29,6 +29,51 @@ confirm = [
 ]
 
 # ---------------------------------------------------------------------------
+# Phase 2: auto gain and loudness. Everything below has safe defaults; the
+# hard limits (10 dB gain, 3 dB bus faders, 100 dBA ceiling) can be made
+# tighter here but never looser.
+# ---------------------------------------------------------------------------
+[gain]
+target_dbfs = -18.0      # average level on the X32 channel meter while someone talks/sings
+peak_max_dbfs = -6.0     # never raise gain so peaks go above this
+tolerance_db = 2.0       # within this of the target = leave the gain alone
+listen_seconds = 8       # seconds of real signal to measure per input
+verify_seconds = 4       # seconds to listen again after a change
+max_change_db = 10       # at most this far from the saved (known-good) gain; 10 is the most allowed
+
+[audio]
+# Sound devices on the Pi. Run "python3 -m x32check audio-devices" to see the names.
+rate = 48000
+mic_device = "plughw:CARD=Microphone,DEV=0"   # the Dayton iMM-6C (check the card name)
+mic_format = "S16_LE"
+mic_channels = 1
+mic_channel = 1
+play_device = "plughw:CARD=Microphone,DEV=0"  # its line out, cabled to the test channel input
+calibration_file = "mic_calibration.json"     # written by "calibrate-mic"
+
+[loudness]
+# Spare X32 input fed from the play_device output. 0 = not set (loudness check won't run).
+test_channel = 0
+noise_dbfs = -20.0
+speech_target_dba = [75, 80]
+music_target_dba = [85, 90]
+spl_ceiling_dba = 95       # the test stops at once if the room goes above this
+speech_clip = ""           # WAV of the pastor speaking; blank = built-in speech-like noise
+music_clip = ""            # WAV of a worship song; blank = skip (music is report-only anyway)
+measure_seconds = 8
+max_bus_change_db = 3      # main and stream fader moves per run; 3 is the most allowed
+stream_lufs = -16.0
+stream_true_peak = -1.0
+# "usb": record the stream bus from the X32 USB card (accurate, needs the routing below).
+# "meters": read the bus meter over the network (rough estimate, nothing is changed).
+stream_source = "usb"
+usb_device = "plughw:CARD=X32,DEV=0"
+usb_format = "S32_LE"
+usb_channels = 32
+stream_usb_left = 31       # X32 Routing > Card Output: put the stream bus on these two USB channels
+stream_usb_right = 32
+
+# ---------------------------------------------------------------------------
 # Input list. One [[input]] block per channel used on Sunday.
 #   ch      : X32 channel 1-32 (33-40 are Aux In 1-8)
 #   name    : what volunteers call it
@@ -37,6 +82,9 @@ confirm = [
 #             Set prompt = "" for inputs that should already have signal (no prompt).
 #   phantom : true/false, what 48V should be. Leave out to take it from known-good.
 #   required: false makes a missing signal a warning instead of a fault.
+#   autogain: false keeps Phase 2 auto gain away from this input.
+#   gain_target: average dBFS for this input instead of [gain] target_dbfs.
+#   gain_prompt: what auto gain tells the volunteer (default based on kind).
 # ---------------------------------------------------------------------------
 [[input]]
 ch = 1
